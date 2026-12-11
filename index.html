@@ -1,0 +1,2034 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>නයි පෙත — Nayi Petha (Snakes &amp; Ladders)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+Sinhala:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-main: #0f172a;
+      --card-bg: rgba(30, 41, 59, 0.88);
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Noto Sans Sinhala', 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top left, #1e1b4b, #0f172a 55%, #064e3b 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .glass {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .board-frame {
+      background: linear-gradient(135deg, #f59e0b, #d97706, #b45309);
+      padding: 8px;
+      border-radius: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 2px 6px rgba(255, 255, 255, 0.35);
+    }
+    #boardCanvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 12px;
+      background: #111827;
+      touch-action: manipulation;
+    }
+    /* 3D-style animated dice box */
+    .dice-stage {
+      perspective: 400px;
+      width: 82px;
+      height: 82px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .dice-cube {
+      width: 72px;
+      height: 72px;
+      border-radius: 16px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      padding: 10px;
+      gap: 4px;
+      box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45), inset 0 3px 6px rgba(255, 255, 255, 0.5), inset 0 -4px 8px rgba(0, 0, 0, 0.25);
+      transition: transform 0.18s ease;
+      position: relative;
+    }
+    .dice-cube.rolling {
+      animation: diceTumble 0.42s infinite linear;
+    }
+    @keyframes diceTumble {
+      0%   { transform: rotate(0deg) scale(1.08) translateY(-4px); }
+      25%  { transform: rotate(90deg) scale(0.95) translateY(2px); }
+      50%  { transform: rotate(180deg) scale(1.1) translateY(-6px); }
+      75%  { transform: rotate(270deg) scale(0.96) translateY(2px); }
+      100% { transform: rotate(360deg) scale(1.08) translateY(-4px); }
+    }
+    .pip {
+      width: 12px;
+      height: 12px;
+      border-radius: 9999px;
+      margin: auto;
+      opacity: 0;
+      transform: scale(0.4);
+      transition: opacity 0.12s, transform 0.12s;
+      box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.45);
+    }
+    .pip.on {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .reaction-pop {
+      animation: popBounce 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes popBounce {
+      0% { transform: scale(0.3) translateY(10px); opacity: 0; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+    .turn-glow {
+      box-shadow: 0 0 0 2px #facc15, 0 0 20px rgba(250, 204, 21, 0.45);
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 999px; }
+  </style>
+</head>
+<body class="antialiased selection:bg-amber-400 selection:text-slate-900">
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="sticky top-0 z-30 glass border-b border-white/10">
+    <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 via-pink-500 to-emerald-500 flex items-center justify-center text-2xl shadow-lg shrink-0">
+          🐍
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 bg-clip-text text-transparent truncate">
+            නයි පෙත
+          </h1>
+          <p class="text-[11px] text-slate-300 hidden sm:block">සජීවී සර්පයන් සහ ඉනිමං වෙබ් ක්‍රීඩාව</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <span id="roomBadge" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold">
+          <span>🌐</span>
+          <span id="roomBadgeCode"></span>
+        </span>
+        <button id="btnRules" type="button" class="px-2.5 sm:px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs sm:text-sm font-semibold transition flex items-center gap-1">
+          <span>📜</span><span class="hidden sm:inline">නීති</span>
+        </button>
+        <button id="btnSound" type="button" class="px-2.5 sm:px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs sm:text-sm font-semibold transition flex items-center gap-1" title="ශබ්දය">
+          <span id="soundIcon">🔊</span>
+        </button>
+        <button id="btnBackLobby" type="button" class="hidden px-2.5 sm:px-3 py-1.5 rounded-lg bg-rose-500/80 hover:bg-rose-500 text-xs sm:text-sm font-semibold transition">
+          🏠 ලොබිය
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toastWrap" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none w-[92%] max-w-md"></div>
+
+  <!-- ========================================================= -->
+  <!-- LOBBY & PLAYER CUSTOMIZATION SCREEN                       -->
+  <!-- ========================================================= -->
+  <main id="lobbyScreen" class="max-w-6xl mx-auto px-3 sm:px-6 py-5 sm:py-8">
+    <!-- Hero Mode Selector -->
+    <section class="glass rounded-2xl p-4 sm:p-6 mb-5 shadow-2xl">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30 mb-2">
+            ✨ ක්‍රීඩකයන් 1–4 • සජීවී සර්පයන් • බිත්තර ප්‍රයෝගය
+          </span>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-white">
+            නයි පෙත ක්‍රීඩාවට සාදරයෙන් පිළිගනිමු!
+          </h2>
+          <p class="text-sm text-slate-300 mt-1">
+            තනියෙන් Bot කෙනෙක් සමඟ හෝ මිතුරන් 4 දෙනෙකු දක්වා Room Code / Link මගින් සම්බන්ධ වී ක්‍රීඩා කරන්න.
+          </p>
+        </div>
+
+        <!-- Mode Tabs -->
+        <div class="flex flex-wrap gap-2 shrink-0">
+          <button id="modeSoloBtn" type="button" class="px-4 py-2.5 rounded-xl font-bold text-sm transition bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow-lg">
+            🤖 තනියෙන් (vs Bot)
+          </button>
+          <button id="modeMultiBtn" type="button" class="px-4 py-2.5 rounded-xl font-bold text-sm transition bg-white/10 hover:bg-white/20 text-white border border-white/15">
+            👥 මිතුරන් / Room (2–4)
+          </button>
+        </div>
+      </div>
+
+      <!-- Room Create / Join Panel (visible in Multi mode) -->
+      <div id="roomPanel" class="hidden mt-5 pt-5 border-t border-white/10 grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Create Room -->
+        <div class="rounded-xl bg-slate-900/60 border border-emerald-500/30 p-4">
+          <h3 class="text-sm font-bold text-emerald-300 mb-2 flex items-center gap-1.5">
+            <span>🔗</span> නව Room එකක් සාදන්න (Create Room)
+          </h3>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnCreateRoom" type="button" class="px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm transition">
+              + Room එකක් සාදන්න
+            </button>
+            <div id="createdRoomBox" class="hidden flex-1 flex flex-wrap items-center gap-2 bg-slate-800/90 px-3 py-1.5 rounded-lg border border-white/10">
+              <span class="text-xs text-slate-400">Code:</span>
+              <code id="displayRoomCode" class="text-sm font-extrabold text-amber-300 tracking-wider"></code>
+              <button id="btnCopyCode" type="button" class="ml-auto px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-xs font-semibold">📋 Code</button>
+              <button id="btnCopyLink" type="button" class="px-2.5 py-1 rounded bg-sky-500/80 hover:bg-sky-400 text-slate-950 text-xs font-bold">🔗 Link</button>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-2">
+            මෙම Link එක හෝ Code එක වෙනත් Browser Tab එකකින් විවෘත කර Join වීමෙන් සජීවීව එකට ක්‍රීඩා කළ හැක. ක්‍රීඩකයන් අඩු නම් Bot ක්‍රීඩකයන් ස්වයංක්‍රීයව එකතු වේ!
+          </p>
+        </div>
+
+        <!-- Join Room -->
+        <div class="rounded-xl bg-slate-900/60 border border-sky-500/30 p-4">
+          <h3 class="text-sm font-bold text-sky-300 mb-2 flex items-center gap-1.5">
+            <span>🚪</span> Room එකකට සම්බන්ධ වන්න (Join Room)
+          </h3>
+          <div class="flex items-center gap-2">
+            <input id="joinCodeInput" type="text" placeholder="Room Code හෝ Link ඇතුළත් කරන්න (උදා: NAYI-1234)" class="flex-1 min-w-0 px-3 py-2 rounded-lg bg-slate-800 border border-white/15 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-400" />
+            <button id="btnJoinRoom" type="button" class="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm transition shrink-0">
+              Join
+            </button>
+          </div>
+          <p id="roomSyncStatus" class="text-[11px] text-slate-400 mt-2">
+            තත්ත්වය: Local Room සූදානම් (ක්‍රීඩකයන් 2–4 දක්වා)
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Player Customization Grid (4 Slots) -->
+    <section class="mb-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <h3 class="text-lg font-bold text-white flex items-center gap-2">
+            <span>🎭</span> ක්‍රීඩකයන් සකසන්න (නම → චරිතය → වර්ණය → දාදු කැටය)
+          </h3>
+          <p class="text-xs text-slate-300">පළමුව නම ඇතුළත් කර, ඔබ කැමති විනෝදජනක සජීවී චරිතය, වර්ණය සහ පැති 6 දාදු කැටය තෝරන්න.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnAutoFillBots" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-500/80 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold transition">
+            🤖 හිස් කොටු Bot ලාගෙන් පුරවන්න
+          </button>
+        </div>
+      </div>
+
+      <div id="playerSlotsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- Start Game Bar -->
+    <div class="glass rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="text-sm text-slate-300">
+        <span class="font-bold text-amber-300" id="readyCountText">ක්‍රීඩකයන් 2 දෙනෙක් සූදානම්</span>
+        <span class="block text-xs text-slate-400">ක්‍රීඩකයන් 2 ට අඩු නම් Bot ක්‍රීඩකයෙක් ස්වයංක්‍රීයව එකතු වේ.</span>
+      </div>
+      <button id="btnStartGame" type="button" class="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 hover:brightness-110 text-slate-950 font-extrabold text-base sm:text-lg shadow-xl shadow-emerald-500/25 transition transform active:scale-95">
+        🎲 ක්‍රීඩාව ආරම්භ කරන්න!
+      </button>
+    </div>
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- ACTIVE GAME SCREEN                                        -->
+  <!-- ========================================================= -->
+  <main id="gameScreen" class="hidden max-w-7xl mx-auto px-2.5 sm:px-5 py-3 sm:py-5">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <!-- LEFT / CENTER: GAME BOARD -->
+      <div class="lg:col-span-8 flex flex-col items-center">
+        <div class="board-frame w-full max-w-[660px]">
+          <canvas id="boardCanvas" width="900" height="900"></canvas>
+        </div>
+        <!-- Live Action Ticker under board -->
+        <div id="actionBanner" class="w-full max-w-[660px] mt-3 glass rounded-xl px-4 py-2.5 text-center text-sm font-semibold text-amber-200 border border-amber-400/25">
+          🎲 ක්‍රීඩාව ඇරඹුණා! පළමු ක්‍රීඩකයා දාදු කැටය දමන්න.
+        </div>
+      </div>
+
+      <!-- RIGHT: CONTROLS, DICE, PLAYERS, LOG -->
+      <div class="lg:col-span-4 flex flex-col gap-3.5 w-full max-w-[660px] mx-auto lg:max-w-none">
+        <!-- Active Turn & Dice Card -->
+        <div class="glass rounded-2xl p-4 shadow-xl border border-white/15">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div id="turnAvatarBadge" class="w-11 h-11 rounded-full flex items-center justify-center text-2xl border-2 border-white shadow-md shrink-0">🐱</div>
+              <div class="min-w-0">
+                <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">දැන් වාරය</p>
+                <p id="turnPlayerName" class="text-base font-extrabold text-white truncate">ක්‍රීඩකයා 1</p>
+              </div>
+            </div>
+            <span id="turnStatusPill" class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30 shrink-0">
+              කොටුව: 0
+            </span>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 bg-slate-900/60 rounded-xl p-3.5 border border-white/10">
+            <div class="dice-stage shrink-0">
+              <div id="diceCube" class="dice-cube bg-white">
+                <span class="pip" data-pip="0"></span>
+                <span class="pip" data-pip="1"></span>
+                <span class="pip" data-pip="2"></span>
+                <span class="pip" data-pip="3"></span>
+                <span class="pip" data-pip="4"></span>
+                <span class="pip" data-pip="5"></span>
+                <span class="pip" data-pip="6"></span>
+                <span class="pip" data-pip="7"></span>
+                <span class="pip" data-pip="8"></span>
+              </div>
+            </div>
+
+            <div class="flex-1 flex flex-col gap-2">
+              <button id="btnRollDice" type="button" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed text-slate-950 font-extrabold text-base shadow-lg transition transform active:scale-95">
+                🎲 දාදු කැටය දමන්න
+              </button>
+              <p id="diceThemeLabel" class="text-[11px] text-center text-slate-400">
+                දාදු කැටය: Classic Ivory • Space යතුරෙන්ද දැමිය හැක
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Players List & Live Reactions -->
+        <div class="glass rounded-2xl p-4 shadow-xl">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="text-sm font-bold text-slate-200">👥 ක්‍රීඩකයන්</h3>
+            <button id="btnRestartMatch" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 font-semibold transition">
+              🔄 නැවත අරඹන්න
+            </button>
+          </div>
+          <div id="gamePlayersList" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Activity Log -->
+        <div class="glass rounded-2xl p-3.5 shadow-xl">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">📝 ක්‍රීඩා සටහන්</h3>
+          <div id="gameLog" class="space-y-1.5 max-h-36 overflow-y-auto text-xs text-slate-300 pr-1"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- RULES MODAL                                               -->
+  <!-- ========================================================= -->
+  <div id="rulesModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass rounded-2xl max-w-2xl w-full max-h-[88vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-white/20">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-xl font-extrabold text-amber-300">📜 නයි පෙත — ක්‍රීඩා නීති හා ස්ථාන</h2>
+        <button id="btnCloseRules" type="button" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 font-bold">✕</button>
+      </div>
+      <div class="space-y-4 text-sm text-slate-200">
+        <ul class="list-disc pl-5 space-y-1.5">
+          <li><strong>කොටු 100 (10×10):</strong> 1 සිට 100 දක්වා ඉදිරියට ගමන් කර පළමුවෙන්ම <strong>හරියටම 100</strong> ට පැමිණෙන ක්‍රීඩකයා ජයගනී.</li>
+          <li><strong>ඉනිමං 8:</strong> ඉනිමඟක පහළට පැමිණි විට එම ඉනිමඟ දිගේ සජීවීව ඉහළ කොටුවට නගී.</li>
+          <li><strong>සජීවී සර්පයන් 8 සහ බිත්තර ප්‍රයෝගය:</strong> සර්පයෙකුගේ හිසට පැමිණි විට සර්පයා චරිතය ගිල දමා වලිගයෙන් <strong>බිත්තරයක් (🥚)</strong> ලෙස පිට කරයි! අනෙක් ක්‍රීඩකයන් විනෝදජනක ප්‍රතිචාර දක්වයි. ඊළඟ වාරයේදී බිත්තරය පුපුරා නැවත චරිතය මතු වේ!</li>
+          <li><strong>6 ලැබුණොත්:</strong> දාදු කැටයේ 6 ලැබුණු විට අමතර වාරයක් ලැබේ!</li>
+        </ul>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="rounded-xl bg-emerald-950/60 border border-emerald-500/30 p-3">
+            <h3 class="font-bold text-emerald-300 mb-2">🪜 ඉනිමං 8 (ආරම්භය → අවසානය)</h3>
+            <div class="grid grid-cols-2 gap-1 text-xs">
+              <span>3 → 22</span><span>8 → 30</span>
+              <span>20 → 41</span><span>28 → 55</span>
+              <span>36 → 44</span><span>51 → 67</span>
+              <span>71 → 91</span><span>80 → 99</span>
+            </div>
+          </div>
+          <div class="rounded-xl bg-rose-950/60 border border-rose-500/30 p-3">
+            <h3 class="font-bold text-rose-300 mb-2">🐍 සර්පයන් 8 (හිස → වලිගය)</h3>
+            <div class="grid grid-cols-2 gap-1 text-xs">
+              <span>17 → 7</span><span>54 → 34</span>
+              <span>62 → 19</span><span>64 → 60</span>
+              <span>87 → 24</span><span>93 → 73</span>
+              <span>95 → 75</span><span>98 → 79</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- VICTORY & CHEERING MODAL                                  -->
+  <!-- ========================================================= -->
+  <div id="victoryModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass rounded-3xl max-w-lg w-full p-6 text-center shadow-2xl border-2 border-amber-400/60 reaction-pop">
+      <div class="text-5xl mb-2">🏆🎉</div>
+      <h2 id="victoryTitle" class="text-2xl sm:text-3xl font-extrabold bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 bg-clip-text text-transparent">
+        ජයග්‍රාහකයා!
+      </h2>
+      <p id="victorySub" class="text-sm text-slate-300 mt-1 mb-4">100 වන කොටුවට පළමුවෙන්ම පැමිණියා!</p>
+
+      <!-- Cheering Crowd Box -->
+      <div class="rounded-2xl bg-slate-900/70 border border-white/10 p-4 mb-5">
+        <p class="text-xs font-bold text-amber-300 mb-3">👏 අනෙක් ක්‍රීඩකයන්ගේ සුබ පැතුම් (Cheering!)</p>
+        <div id="cheeringCrowd" class="flex flex-wrap justify-center gap-3"></div>
+      </div>
+
+      <div class="flex flex-wrap justify-center gap-3">
+        <button id="btnPlayAgain" type="button" class="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 font-extrabold text-sm hover:brightness-110 transition">
+          🔄 නැවත ක්‍රීඩා කරන්න
+        </button>
+        <button id="btnVictoryLobby" type="button" class="px-6 py-3 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-sm transition">
+          🏠 ලොබියට යන්න
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       නයි පෙත (NAYI PETHA) — COMPLETE GAME ENGINE
+       ========================================================================= */
+
+    // 1. EXACT GAME CONSTANTS FROM SPECIFICATION
+    const LADDERS = [
+      { from: 3,  to: 22 },
+      { from: 8,  to: 30 },
+      { from: 20, to: 41 },
+      { from: 28, to: 55 },
+      { from: 36, to: 44 },
+      { from: 51, to: 67 },
+      { from: 71, to: 91 },
+      { from: 80, to: 99 }
+    ];
+
+    const SNAKES = [
+      { from: 17, to: 7,  body: '#f97316', stripe: '#fef08a', belly: '#fed7aa', pattern: 'stripe', amp: 0.48, freq: 2.2 },
+      { from: 54, to: 34, body: '#22c55e', stripe: '#fde047', belly: '#bbf7d0', pattern: 'diamond', amp: 0.52, freq: 2.0 },
+      { from: 62, to: 19, body: '#ec4899', stripe: '#fbcfe8', belly: '#fdf2f8', pattern: 'stripe', amp: 0.65, freq: 3.1 },
+      { from: 64, to: 60, body: '#9333ea', stripe: '#e9d5ff', belly: '#f3e8ff', pattern: 'spot',   amp: 0.40, freq: 1.8 },
+      { from: 87, to: 24, body: '#2563eb', stripe: '#93c5fd', belly: '#dbeafe', pattern: 'spot',   amp: 0.72, freq: 3.4 },
+      { from: 93, to: 73, body: '#ef4444', stripe: '#fecaca', belly: '#fee2e2', pattern: 'stripe', amp: 0.55, freq: 2.3 },
+      { from: 95, to: 75, body: '#84cc16', stripe: '#15803d', belly: '#ecfccb', pattern: 'diamond', amp: 0.48, freq: 2.2 },
+      { from: 98, to: 79, body: '#f43f5e', stripe: '#fda4af', belly: '#ffe4e6', pattern: 'stripe', amp: 0.55, freq: 2.1 }
+    ];
+
+    // Vibrant rainbow tile palette matching the provided Snakes & Ladders board image
+    const TILE_COLORS = [
+      '#FFD400', // Bright Yellow
+      '#8E44AD', // Vivid Purple
+      '#2ECC71', // Lush Green
+      '#3498DB', // Sky Blue
+      '#F37021', // Warm Orange
+      '#E91E8C'  // Hot Pink
+    ];
+
+    // Funny Live Characters
+    const CHARACTERS = [
+      { id: 'cat',    name: 'පූසා (Cat)',        emoji: '🐱' },
+      { id: 'doge',   name: 'බල්ලා (Doge)',      emoji: '🐶' },
+      { id: 'rabbit', name: 'හාවා (Rabbit)',     emoji: '🐰' },
+      { id: 'cow',    name: 'එළදෙන (Cow)',       emoji: '🐮' },
+      { id: 'boy',    name: 'පිරිමි ළමයා (Boy)', emoji: '👦' },
+      { id: 'girl',   name: 'ගැහැණු ළමයා (Girl)', emoji: '👧' }
+    ];
+
+    // Player Colors
+    const PLAYER_COLORS = [
+      { id: 'red',    name: 'රතු',     hex: '#ef4444', light: '#fecaca' },
+      { id: 'blue',   name: 'නිල්',    hex: '#3b82f6', light: '#bfdbfe' },
+      { id: 'green',  name: 'කොළ',     hex: '#10b981', light: '#a7f3d0' },
+      { id: 'amber',  name: 'රන්වන්',  hex: '#f59e0b', light: '#fde68a' },
+      { id: 'purple', name: 'දම්',     hex: '#a855f7', light: '#e9d5ff' },
+      { id: 'pink',   name: 'රෝස',     hex: '#ec4899', light: '#fbcfe8' }
+    ];
+
+    // 6-sided Dice Themes
+    const DICE_THEMES = [
+      { id: 'ivory',  name: 'Classic Ivory',  bg: 'linear-gradient(145deg,#ffffff,#e2e8f0)', pip: '#0f172a', border: '#cbd5e1' },
+      { id: 'gold',   name: 'Royal Gold',     bg: 'linear-gradient(145deg,#fde047,#d97706)', pip: '#451a03', border: '#fef08a' },
+      { id: 'ruby',   name: 'Ruby Gem',       bg: 'linear-gradient(145deg,#fb7185,#be123c)', pip: '#ffffff', border: '#fda4af' },
+      { id: 'ocean',  name: 'Ocean Crystal',  bg: 'linear-gradient(145deg,#38bdf8,#1d4ed8)', pip: '#ffffff', border: '#7dd3fc' },
+      { id: 'wood',   name: 'Traditional Wood', bg: 'linear-gradient(145deg,#d97706,#78350f)', pip: '#fef3c7', border: '#f59e0b' },
+      { id: 'neon',   name: 'Neon Cyber',     bg: 'linear-gradient(145deg,#1e1b4b,#0f172a)', pip: '#22d3ee', border: '#38bdf8' }
+    ];
+
+    const FUNNY_SWALLOW_REACTIONS = [
+      '😂 හිහි! බිත්තරයක් වුණා!',
+      '🤣 අයියෝ පව් අනේ!',
+      '🍳 ඔම්ලට් එකක් දාමුද?',
+      '😜 නයාට හොඳ කෑමක්!',
+      '🫣 මටත් බය හිතුණා!',
+      '😹 හොඳ වැඩේ! පහළටම ගියා!'
+    ];
+
+    const VICTORY_CHEERS = [
+      '🎉 සුබ පැතුම්! සුපිරි!',
+      '👏 නියමයි! ජය වේවා!',
+      '🥳 අති විශිෂ්ටයි!',
+      '🏆 ඔබ තමයි රජා!'
+    ];
+
+    const BOT_NAMES = ['කපටි Bot', 'වේගවත් Bot', 'නුවණැති Bot', 'විනෝද Bot'];
+
+    // Dice pip layouts for faces 1..6 (3x3 grid indices 0..8)
+    const PIP_MAP = {
+      1: [4],
+      2: [2, 6],
+      3: [2, 4, 6],
+      4: [0, 2, 6, 8],
+      5: [0, 2, 4, 6, 8],
+      6: [0, 2, 3, 5, 6, 8]
+    };
+
+    // =========================================================================
+    // 2. WEB AUDIO SYNTHESIZER (No external audio files needed)
+    // =========================================================================
+    const SoundFX = (() => {
+      let ctx = null;
+      let muted = false;
+
+      function ensureCtx() {
+        if (muted) return null;
+        if (!ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) ctx = new AudioCtx();
+        }
+        if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+        return ctx;
+      }
+
+      function tone(freq, dur, type = 'sine', vol = 0.14, delay = 0, slideTo = null) {
+        const c = ensureCtx();
+        if (!c) return;
+        const now = c.currentTime + delay;
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + dur);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+      }
+
+      return {
+        isMuted: () => muted,
+        toggle: () => { muted = !muted; return muted; },
+        diceTick: () => tone(240 + Math.random() * 220, 0.055, 'triangle', 0.1),
+        step: (i = 0) => tone(380 + (i % 6) * 45, 0.08, 'sine', 0.12),
+        ladderStep: (i = 0) => tone(420 + i * 70, 0.11, 'triangle', 0.15),
+        swallowGulp: () => {
+          tone(480, 0.22, 'sawtooth', 0.12, 0, 140);
+          tone(220, 0.3, 'sine', 0.14, 0.18, 95);
+        },
+        eggPlop: () => {
+          tone(240, 0.12, 'sine', 0.18, 0, 560);
+          tone(520, 0.1, 'triangle', 0.12, 0.1, 310);
+        },
+        laugh: () => {
+          [520, 620, 500, 650, 540].forEach((f, idx) => tone(f, 0.08, 'triangle', 0.09, idx * 0.085));
+        },
+        hatch: () => {
+          tone(320, 0.07, 'square', 0.08, 0);
+          tone(523, 0.11, 'triangle', 0.14, 0.08);
+          tone(784, 0.18, 'sine', 0.16, 0.16);
+        },
+        win: () => {
+          const notes = [523, 659, 784, 1046, 784, 1046];
+          notes.forEach((n, idx) => tone(n, 0.22, 'triangle', 0.18, idx * 0.13));
+        }
+      };
+    })();
+
+    // =========================================================================
+    // 3. APPLICATION STATE & ROOM SYNC (BroadcastChannel)
+    // =========================================================================
+    let gameMode = 'solo'; // 'solo' | 'multi'
+    let roomCode = null;
+    let roomChannel = null;
+
+    // 4 configurable player slots in lobby
+    let lobbySlots = [
+      { id: 0, type: 'human', name: 'ක්‍රීඩකයා 1', charId: 'cat',    colorId: 'red',    diceId: 'ivory' },
+      { id: 1, type: 'bot',   name: 'කපටි Bot',    charId: 'doge',   colorId: 'blue',   diceId: 'ocean' },
+      { id: 2, type: 'empty', name: '',            charId: 'rabbit', colorId: 'green',  diceId: 'gold'  },
+      { id: 3, type: 'empty', name: '',            charId: 'cow',    colorId: 'purple', diceId: 'ruby'  }
+    ];
+
+    // Active game state
+    let gameState = {
+      active: false,
+      players: [],
+      turnIndex: 0,
+      busy: false,
+      winner: null,
+      diceValue: 6,
+      // Animation states
+      animToken: null, // { playerId, x, y, scale, mode: 'hop'|'climb'|'swallow'|'hatch' }
+      activeSnakeAnim: null, // { snakeIdx, phase: 'bite'|'bulge'|'plop', progress: 0..1, playerColor }
+      floatingBubbles: [], // { playerId, text, createdAt, duration }
+      particles: [], // { x, y, vx, vy, color, size, life }
+      cheeringMode: false
+    };
+
+    let rafId = null;
+    let botTimer = null;
+
+    // =========================================================================
+    // 4. BOARD GEOMETRY HELPERS
+    // =========================================================================
+    function squareToGrid(sq) {
+      const clamped = Math.max(1, Math.min(100, sq));
+      const idx = clamped - 1;
+      const rowFromBottom = Math.floor(idx / 10);
+      const offset = idx % 10;
+      const col = rowFromBottom % 2 === 0 ? offset : 9 - offset;
+      const row = 9 - rowFromBottom;
+      return { row, col };
+    }
+
+    function squareCenter(sq, size) {
+      const cell = size / 10;
+      if (sq <= 0) {
+        return { x: cell * 0.35, y: size - cell * 0.35 };
+      }
+      const { row, col } = squareToGrid(sq);
+      return {
+        x: (col + 0.5) * cell,
+        y: (row + 0.5) * cell
+      };
+    }
+
+    // Compute living snake spine points along a smooth sinusoidal S-curve
+    function getSnakePoints(snake, size, timeSec, segments = 32) {
+      const head = squareCenter(snake.from, size);
+      const tail = squareCenter(snake.to, size);
+      const dx = tail.x - head.x;
+      const dy = tail.y - head.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const cell = size / 10;
+
+      const pts = [];
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        const bx = head.x + dx * t;
+        const by = head.y + dy * t;
+        // Taper amplitude at head (t=0) and tail (t=1)
+        const envelope = Math.sin(t * Math.PI);
+        // Living slither phase shift
+        const slither = Math.sin(t * Math.PI * snake.freq + timeSec * 2.6 + snake.from) * cell * snake.amp * envelope;
+        const microBreath = Math.cos(t * Math.PI * 2 - timeSec * 1.7) * cell * 0.06 * envelope;
+        pts.push({
+          x: bx + nx * (slither + microBreath),
+          y: by + ny * (slither + microBreath),
+          t
+        });
+      }
+      return pts;
+    }
+
+    // =========================================================================
+    // 5. CANVAS RENDERING (Board, Ladders, Living Snakes, Characters, Eggs)
+    // =========================================================================
+    const boardCanvas = document.getElementById('boardCanvas');
+    const ctx = boardCanvas.getContext('2d');
+
+    function resizeBoardCanvas() {
+      const container = boardCanvas.parentElement;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const target = Math.max(300, Math.floor((rect.width - 16) * dpr));
+      if (boardCanvas.width !== target || boardCanvas.height !== target) {
+        boardCanvas.width = target;
+        boardCanvas.height = target;
+      }
+    }
+
+    function drawBoardTiles(size) {
+      const cell = size / 10;
+      for (let sq = 1; sq <= 100; sq++) {
+        const { row, col } = squareToGrid(sq);
+        const x = col * cell;
+        const y = row * cell;
+        const colorIdx = (row * 3 + col) % TILE_COLORS.length;
+
+        ctx.fillStyle = TILE_COLORS[colorIdx];
+        ctx.fillRect(x, y, cell, cell);
+
+        // Subtle inner highlight for glossy board-game feel
+        ctx.fillStyle = 'rgba(255,255,255,0.14)';
+        ctx.fillRect(x + 2, y + 2, cell - 4, cell * 0.28);
+
+        // Crisp black tile border matching reference image
+        ctx.strokeStyle = '#111827';
+        ctx.lineWidth = Math.max(1.5, size * 0.0024);
+        ctx.strokeRect(x, y, cell, cell);
+
+        // Square number (bold white with subtle dark shadow)
+        ctx.save();
+        ctx.font = `800 ${Math.floor(cell * 0.34)}px Inter, "Noto Sans Sinhala", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(0,0,0,0.32)';
+        ctx.fillText(String(sq), x + cell * 0.5 + 1.5, y + cell * 0.5 + 1.5);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(String(sq), x + cell * 0.5, y + cell * 0.5);
+        ctx.restore();
+
+        // Crown icon on square 100
+        if (sq === 100) {
+          ctx.save();
+          ctx.font = `${Math.floor(cell * 0.28)}px sans-serif`;
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'top';
+          ctx.fillText('👑', x + cell - 4, y + 3);
+          ctx.restore();
+        }
+        // Start flag on square 1
+        if (sq === 1) {
+          ctx.save();
+          ctx.font = `${Math.floor(cell * 0.24)}px sans-serif`;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText('🚩', x + 4, y + cell - 3);
+          ctx.restore();
+        }
+      }
+    }
+
+    function drawWoodenLadder(ladder, size) {
+      const p1 = squareCenter(ladder.from, size);
+      const p2 = squareCenter(ladder.to, size);
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const len = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx);
+      const cell = size / 10;
+      const railHalf = cell * 0.22;
+      const railW = Math.max(4, cell * 0.095);
+
+      ctx.save();
+      ctx.translate(p1.x, p1.y);
+      ctx.rotate(angle);
+
+      // Drop shadow
+      ctx.save();
+      ctx.translate(3, 5);
+      ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+      ctx.lineWidth = railW + 2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, -railHalf); ctx.lineTo(len, -railHalf);
+      ctx.moveTo(0, railHalf);  ctx.lineTo(len, railHalf);
+      ctx.stroke();
+      ctx.restore();
+
+      // Rungs
+      const rungCount = Math.max(4, Math.floor(len / (cell * 0.34)));
+      for (let i = 1; i < rungCount; i++) {
+        const rx = (i / rungCount) * len;
+        // Outline
+        ctx.strokeStyle = '#3b1d0a';
+        ctx.lineWidth = railW * 0.92;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(rx, -railHalf);
+        ctx.lineTo(rx, railHalf);
+        ctx.stroke();
+        // Wood fill
+        ctx.strokeStyle = '#b46936';
+        ctx.lineWidth = railW * 0.62;
+        ctx.beginPath();
+        ctx.moveTo(rx, -railHalf);
+        ctx.lineTo(rx, railHalf);
+        ctx.stroke();
+      }
+
+      // Side rails (outline + warm wood + highlight)
+      [-railHalf, railHalf].forEach((ry) => {
+        ctx.strokeStyle = '#3b1d0a';
+        ctx.lineWidth = railW + 2.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-4, ry); ctx.lineTo(len + 4, ry);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#9a5525';
+        ctx.lineWidth = railW;
+        ctx.beginPath();
+        ctx.moveTo(-4, ry); ctx.lineTo(len + 4, ry);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#d48d53';
+        ctx.lineWidth = railW * 0.32;
+        ctx.beginPath();
+        ctx.moveTo(-2, ry - railW * 0.18); ctx.lineTo(len + 2, ry - railW * 0.18);
+        ctx.stroke();
+      });
+
+      ctx.restore();
+    }
+
+    function drawLivingSnake(snake, snakeIdx, size, timeSec) {
+      const pts = getSnakePoints(snake, size, timeSec, 34);
+      const cell = size / 10;
+      const baseRadius = cell * 0.185;
+      const anim = gameState.activeSnakeAnim && gameState.activeSnakeAnim.snakeIdx === snakeIdx
+        ? gameState.activeSnakeAnim
+        : null;
+
+      ctx.save();
+
+      // 1. Shadow pass
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x + 4, p.y + 5) : ctx.lineTo(p.x + 4, p.y + 5));
+      ctx.strokeStyle = 'rgba(0,0,0,0.24)';
+      ctx.lineWidth = baseRadius * 2.1;
+      ctx.stroke();
+
+      // 2. Tapered body segments from tail to head so head overlaps cleanly
+      for (let i = pts.length - 1; i >= 1; i--) {
+        const p = pts[i];
+        const prev = pts[i - 1];
+        const t = p.t; // 0 = head, 1 = tail
+        let r = baseRadius * (1.05 - 0.72 * t);
+
+        // Swallowed bulge traveling down the snake!
+        if (anim && anim.phase === 'bulge') {
+          const dist = Math.abs(t - anim.progress);
+          if (dist < 0.16) {
+            const bulgeBoost = Math.cos((dist / 0.16) * (Math.PI / 2));
+            r += cell * 0.21 * bulgeBoost;
+          }
+        }
+
+        // Outer cartoon black outline
+        ctx.beginPath();
+        ctx.moveTo(prev.x, prev.y);
+        ctx.lineTo(p.x, p.y);
+        ctx.strokeStyle = '#111827';
+        ctx.lineWidth = r * 2 + 3.2;
+        ctx.stroke();
+
+        // Main body color
+        ctx.beginPath();
+        ctx.moveTo(prev.x, prev.y);
+        ctx.lineTo(p.x, p.y);
+        ctx.strokeStyle = snake.body;
+        ctx.lineWidth = r * 2;
+        ctx.stroke();
+
+        // Stripes / spots / diamonds
+        if (snake.pattern === 'stripe' && i % 3 === 0) {
+          ctx.beginPath();
+          ctx.moveTo(prev.x, prev.y);
+          ctx.lineTo(p.x, p.y);
+          ctx.strokeStyle = snake.stripe;
+          ctx.lineWidth = r * 1.45;
+          ctx.stroke();
+        } else if ((snake.pattern === 'spot' || snake.pattern === 'diamond') && i % 4 === 0 && t < 0.9) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r * 0.55, 0, Math.PI * 2);
+          ctx.fillStyle = snake.stripe;
+          ctx.fill();
+        }
+
+        // Specular highlight
+        ctx.beginPath();
+        ctx.arc(p.x - r * 0.25, p.y - r * 0.25, r * 0.22, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.28)';
+        ctx.fill();
+      }
+
+      // 3. Expressive Cartoon Head (matching reference image: big googly eyes, fangs, flicking tongue)
+      const head = pts[0];
+      const neck = pts[1];
+      const headAngle = Math.atan2(head.y - neck.y, head.x - neck.x);
+      const hr = cell * 0.30;
+
+      ctx.save();
+      ctx.translate(head.x, head.y);
+      // Slight head sway
+      const headSway = Math.sin(timeSec * 3.1 + snakeIdx) * 0.14;
+      ctx.rotate(headAngle + headSway);
+
+      // Flicking forked tongue (periodic animation)
+      const tongueCycle = (timeSec * 1.4 + snakeIdx * 0.7) % 3.2;
+      const tongueOut = tongueCycle < 0.55 ? Math.sin((tongueCycle / 0.55) * Math.PI) : 0;
+      if (tongueOut > 0.05 || (anim && anim.phase === 'bite')) {
+        const tLen = hr * (0.65 + (anim ? 0.5 : tongueOut * 0.75));
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = Math.max(2, cell * 0.032);
+        ctx.beginPath();
+        ctx.moveTo(hr * 0.8, 0);
+        ctx.lineTo(hr * 0.8 + tLen, 0);
+        ctx.lineTo(hr * 0.8 + tLen + hr * 0.25, -hr * 0.2);
+        ctx.moveTo(hr * 0.8 + tLen, 0);
+        ctx.lineTo(hr * 0.8 + tLen + hr * 0.25, hr * 0.2);
+        ctx.stroke();
+      }
+
+      // Wide-open swallowing mouth when biting!
+      if (anim && anim.phase === 'bite') {
+        ctx.beginPath();
+        ctx.ellipse(hr * 0.6, 0, hr * 0.75, hr * 0.68, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#7f1d1d';
+        ctx.fill();
+        ctx.strokeStyle = '#111827';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+
+      // Head shape
+      ctx.beginPath();
+      ctx.ellipse(0, 0, hr * 1.15, hr * 0.92, 0, 0, Math.PI * 2);
+      ctx.fillStyle = snake.body;
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#111827';
+      ctx.stroke();
+
+      // Cute white fangs
+      ctx.fillStyle = '#ffffff';
+      [-hr * 0.26, hr * 0.26].forEach((fy) => {
+        ctx.beginPath();
+        ctx.moveTo(hr * 0.82, fy - 2.5);
+        ctx.lineTo(hr * 1.18, fy);
+        ctx.lineTo(hr * 0.82, fy + 2.5);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // Big Googly Eyes with periodic blinking
+      const blinkCycle = (timeSec * 0.85 + snakeIdx * 1.3) % 4.5;
+      const isBlinking = blinkCycle > 4.32;
+      const eyeOffsetX = hr * 0.15;
+      const eyeOffsetY = hr * 0.44;
+      const eyeR = hr * 0.34;
+
+      [-eyeOffsetY, eyeOffsetY].forEach((ey) => {
+        ctx.beginPath();
+        ctx.arc(eyeOffsetX, ey, eyeR, 0, Math.PI * 2);
+        ctx.fillStyle = isBlinking ? snake.body : '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = '#111827';
+        ctx.stroke();
+
+        if (!isBlinking) {
+          ctx.beginPath();
+          ctx.arc(eyeOffsetX + eyeR * 0.25, ey, eyeR * 0.48, 0, Math.PI * 2);
+          ctx.fillStyle = '#0f172a';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(eyeOffsetX + eyeR * 0.4, ey - eyeR * 0.18, eyeR * 0.18, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+        }
+      });
+
+      ctx.restore();
+      ctx.restore();
+    }
+
+    // Draw custom live funny character token OR wobbling egg!
+    function drawPlayerToken(player, x, y, cell, timeSec, isCurrentTurn, scale = 1) {
+      const r = cell * 0.33 * scale;
+      const colorObj = PLAYER_COLORS.find(c => c.id === player.colorId) || PLAYER_COLORS[0];
+
+      ctx.save();
+      // Idle lively bounce or cheering jump!
+      let bounceY = Math.sin(timeSec * 4.2 + player.id * 1.7) * (cell * 0.035);
+      let wobbleRot = Math.sin(timeSec * 3.2 + player.id) * 0.06;
+      if (gameState.cheeringMode) {
+        bounceY = -Math.abs(Math.sin(timeSec * 9.5 + player.id * 1.1)) * (cell * 0.24);
+        wobbleRot = Math.sin(timeSec * 14 + player.id) * 0.18;
+      } else if (player.isEgg) {
+        // Egg wobbles playfully on the tail square
+        bounceY = 0;
+        wobbleRot = Math.sin(timeSec * 7.5 + player.id) * 0.18;
+      }
+
+      ctx.translate(x, y + bounceY);
+      ctx.rotate(wobbleRot);
+
+      // Active turn golden halo
+      if (isCurrentTurn && !gameState.winner) {
+        const pulse = 1 + Math.sin(timeSec * 6) * 0.12;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.32 * pulse, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.32)';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#facc15';
+        ctx.stroke();
+      }
+
+      // Ground shadow
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.92, r * 0.72, r * 0.24, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fill();
+
+      if (player.isEgg) {
+        // Draw Cute Speckled Egg tinted with player color!
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 0.78, r * 0.98, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#fffbeb';
+        ctx.fill();
+        ctx.lineWidth = 2.8;
+        ctx.strokeStyle = colorObj.hex;
+        ctx.stroke();
+
+        // Colored speckles on egg
+        ctx.fillStyle = colorObj.hex;
+        [[-0.28, -0.22, 0.14], [0.25, 0.12, 0.18], [-0.12, 0.36, 0.12], [0.18, -0.35, 0.1]].forEach(([sx, sy, sr]) => {
+          ctx.beginPath();
+          ctx.arc(sx * r, sy * r, sr * r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Cute zigzag crack line preview
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.35, 0);
+        ctx.lineTo(-r * 0.12, -r * 0.14);
+        ctx.lineTo(r * 0.1, r * 0.1);
+        ctx.lineTo(r * 0.32, -r * 0.06);
+        ctx.stroke();
+      } else {
+        // Colored player medallion base
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fillStyle = colorObj.hex;
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+
+        // Inner soft backdrop
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2);
+        ctx.fillStyle = colorObj.light;
+        ctx.fill();
+
+        // Character Emoji Face (crisp & expressive)
+        const charObj = CHARACTERS.find(c => c.id === player.charId) || CHARACTERS[0];
+        ctx.font = `${Math.floor(r * 1.38)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(charObj.emoji, 0, r * 0.06);
+
+        // Cheering sparkles when game won
+        if (gameState.cheeringMode) {
+          ctx.font = `${Math.floor(r * 0.65)}px sans-serif`;
+          ctx.fillText(player.id === gameState.winner?.id ? '👑' : '🎉', 0, -r * 1.25);
+        }
+      }
+
+      // Small name pill under token
+      ctx.rotate(-wobbleRot);
+      const label = player.name.slice(0, 8);
+      ctx.font = `700 ${Math.max(10, Math.floor(cell * 0.145))}px "Noto Sans Sinhala", Inter, sans-serif`;
+      const tw = ctx.measureText(label).width + 10;
+      const th = Math.max(14, cell * 0.2);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+      ctx.beginPath();
+      ctx.roundRect(-tw / 2, r * 0.82, tw, th, 6);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, r * 0.82 + th / 2);
+
+      ctx.restore();
+    }
+
+    function drawFloatingBubbles(size, nowMs) {
+      const cell = size / 10;
+      gameState.floatingBubbles = gameState.floatingBubbles.filter(b => nowMs - b.createdAt < b.duration);
+
+      gameState.floatingBubbles.forEach((b) => {
+        const p = gameState.players.find(pl => pl.id === b.playerId);
+        if (!p) return;
+        const pos = squareCenter(p.pos, size);
+        const age = (nowMs - b.createdAt) / b.duration;
+        const alpha = age > 0.8 ? (1 - age) / 0.2 : 1;
+        const floatY = pos.y - cell * 0.72 - age * cell * 0.28;
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        ctx.font = `700 ${Math.max(12, Math.floor(cell * 0.17))}px "Noto Sans Sinhala", Inter, sans-serif`;
+        const padX = 10;
+        const w = ctx.measureText(b.text).width + padX * 2;
+        const h = Math.max(24, cell * 0.34);
+        const bx = Math.max(8, Math.min(size - w - 8, pos.x - w / 2));
+        const by = Math.max(8, floatY - h / 2);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, w, h, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(b.text, bx + w / 2, by + h / 2);
+        ctx.restore();
+      });
+    }
+
+    function drawParticles() {
+      gameState.particles = gameState.particles.filter(pt => pt.life > 0);
+      gameState.particles.forEach((pt) => {
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.vy += 0.18;
+        pt.life -= 0.025;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pt.life);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    function spawnBurst(x, y, colors, count = 18) {
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + Math.random() * 0.3;
+        const spd = 2 + Math.random() * 4.5;
+        gameState.particles.push({
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 2,
+          color: colors[i % colors.length],
+          size: 3 + Math.random() * 4,
+          life: 1
+        });
+      }
+    }
+
+    function renderFrame(nowMs) {
+      const timeSec = nowMs / 1000;
+      const size = boardCanvas.width;
+      const cell = size / 10;
+
+      ctx.clearRect(0, 0, size, size);
+      drawBoardTiles(size);
+
+      // Draw all 8 wooden ladders
+      LADDERS.forEach(l => drawWoodenLadder(l, size));
+
+      // Draw all 8 living animated snakes
+      SNAKES.forEach((s, idx) => drawLivingSnake(s, idx, size, timeSec));
+
+      // Group stationary players by square to offset neatly when sharing a square
+      const squareGroups = {};
+      gameState.players.forEach((p) => {
+        if (gameState.animToken && gameState.animToken.playerId === p.id) return;
+        const key = p.pos;
+        if (!squareGroups[key]) squareGroups[key] = [];
+        squareGroups[key].push(p);
+      });
+
+      const offsets = [
+        { dx: -0.18, dy: -0.15 },
+        { dx:  0.18, dy: -0.15 },
+        { dx: -0.18, dy:  0.18 },
+        { dx:  0.18, dy:  0.18 }
+      ];
+
+      Object.values(squareGroups).forEach((group) => {
+        group.forEach((p, idx) => {
+          const center = squareCenter(p.pos, size);
+          const off = group.length > 1 ? offsets[idx % 4] : { dx: 0, dy: 0 };
+          const isTurn = gameState.players[gameState.turnIndex]?.id === p.id;
+          drawPlayerToken(p, center.x + off.dx * cell, center.y + off.dy * cell, cell, timeSec, isTurn, group.length > 1 ? 0.85 : 1);
+        });
+      });
+
+      // Draw currently animating player token on top
+      if (gameState.animToken) {
+        const p = gameState.players.find(pl => pl.id === gameState.animToken.playerId);
+        if (p && gameState.animToken.scale > 0.02) {
+          drawPlayerToken(p, gameState.animToken.x, gameState.animToken.y, cell, timeSec, true, gameState.animToken.scale);
+        }
+      }
+
+      drawParticles();
+      drawFloatingBubbles(size, nowMs);
+
+      rafId = requestAnimationFrame(renderFrame);
+    }
+
+    // =========================================================================
+    // 6. DICE RENDERING & ANIMATION
+    // =========================================================================
+    function renderDiceFace(val, themeId) {
+      const cube = document.getElementById('diceCube');
+      const theme = DICE_THEMES.find(t => t.id === themeId) || DICE_THEMES[0];
+      cube.style.background = theme.bg;
+      cube.style.border = `2px solid ${theme.border}`;
+      const activePips = PIP_MAP[val] || PIP_MAP[1];
+      cube.querySelectorAll('.pip').forEach((el) => {
+        const idx = Number(el.dataset.pip);
+        el.style.backgroundColor = theme.pip;
+        el.classList.toggle('on', activePips.includes(idx));
+      });
+      const label = document.getElementById('diceThemeLabel');
+      if (label) label.textContent = `දාදු කැටය: ${theme.name} • Space යතුරෙන්ද දැමිය හැක`;
+    }
+
+    // =========================================================================
+    // 7. CORE GAMEPLAY & ANIMATION SEQUENCES
+    // =========================================================================
+    const wait = (ms) => new Promise(res => setTimeout(res, ms));
+
+    function showToast(msg, tone = 'amber') {
+      const wrap = document.getElementById('toastWrap');
+      const div = document.createElement('div');
+      const styles = {
+        amber: 'bg-amber-400 text-slate-950',
+        emerald: 'bg-emerald-400 text-slate-950',
+        rose: 'bg-rose-500 text-white',
+        sky: 'bg-sky-400 text-slate-950'
+      };
+      div.className = `px-4 py-2 rounded-xl font-bold text-xs sm:text-sm shadow-xl reaction-pop ${styles[tone] || styles.amber}`;
+      div.textContent = msg;
+      wrap.appendChild(div);
+      setTimeout(() => div.remove(), 2900);
+    }
+
+    function addLog(text) {
+      const logEl = document.getElementById('gameLog');
+      const item = document.createElement('div');
+      item.className = 'px-2.5 py-1.5 rounded-lg bg-slate-800/75 border border-white/5';
+      item.textContent = text;
+      logEl.prepend(item);
+      while (logEl.children.length > 24) logEl.lastChild.remove();
+    }
+
+    function setBanner(text) {
+      document.getElementById('actionBanner').textContent = text;
+    }
+
+    function updateGameHUD() {
+      const current = gameState.players[gameState.turnIndex];
+      if (!current) return;
+
+      const charObj = CHARACTERS.find(c => c.id === current.charId) || CHARACTERS[0];
+      const colorObj = PLAYER_COLORS.find(c => c.id === current.colorId) || PLAYER_COLORS[0];
+
+      const badge = document.getElementById('turnAvatarBadge');
+      badge.textContent = current.isEgg ? '🥚' : charObj.emoji;
+      badge.style.backgroundColor = colorObj.hex;
+
+      document.getElementById('turnPlayerName').textContent = `${current.name}${current.isBot ? ' 🤖' : ''}`;
+      document.getElementById('turnStatusPill').textContent = current.isEgg ? `🥚 බිත්තරය (කොටුව ${current.pos})` : `කොටුව: ${current.pos}`;
+
+      renderDiceFace(gameState.diceValue, current.diceId);
+
+      const rollBtn = document.getElementById('btnRollDice');
+      rollBtn.disabled = gameState.busy || !!gameState.winner || current.isBot;
+
+      // Render player list cards
+      const list = document.getElementById('gamePlayersList');
+      list.innerHTML = '';
+      gameState.players.forEach((p, idx) => {
+        const cObj = CHARACTERS.find(c => c.id === p.charId) || CHARACTERS[0];
+        const colObj = PLAYER_COLORS.find(c => c.id === p.colorId) || PLAYER_COLORS[0];
+        const active = idx === gameState.turnIndex && !gameState.winner;
+
+        const row = document.createElement('div');
+        row.className = `flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-900/65 border transition ${active ? 'turn-glow border-amber-400' : 'border-white/10'}`;
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-9 h-9 rounded-full flex items-center justify-center text-lg border-2 border-white shrink-0" style="background:${colObj.hex}">
+              ${p.isEgg ? '🥚' : cObj.emoji}
+            </div>
+            <div class="min-w-0">
+              <div class="text-xs sm:text-sm font-bold text-white truncate flex items-center gap-1.5">
+                <span>${escapeHtml(p.name)}</span>
+                ${p.isBot ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/40 text-indigo-200">BOT</span>' : ''}
+              </div>
+              <div class="text-[11px] text-slate-400">
+                ${p.isEgg ? '🥚 ඊළඟ වාරයේ බිත්තරෙන් පිටවේ!' : (p.lastReaction ? escapeHtml(p.lastReaction) : cObj.name)}
+              </div>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-sm font-extrabold text-amber-300">${p.pos}/100</div>
+            <div class="w-16 h-1.5 bg-slate-700 rounded-full overflow-hidden mt-1">
+              <div class="h-full rounded-full" style="width:${p.pos}%; background:${colObj.hex}"></div>
+            </div>
+          </div>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[s]));
+    }
+
+    // Animate Egg Hatching back into Character at start of player's turn!
+    async function animateEggHatch(player) {
+      const size = boardCanvas.width;
+      const pos = squareCenter(player.pos, size);
+      setBanner(`🐣 ${player.name} ගේ බිත්තරය පුපුරා නැවත චරිතය මතු වෙනවා!`);
+      addLog(`🐣 ${player.name} නැවත බිත්තරයෙන් එළියට ආවා!`);
+      SoundFX.hatch();
+
+      for (let i = 0; i < 6; i++) {
+        gameState.animToken = {
+          playerId: player.id,
+          x: pos.x + (i % 2 === 0 ? -5 : 5),
+          y: pos.y,
+          scale: 1 + i * 0.04,
+          mode: 'hatch'
+        };
+        await wait(75);
+      }
+
+      player.isEgg = false;
+      spawnBurst(pos.x, pos.y, ['#fef3c7', '#ffffff', '#facc15', '#34d399'], 22);
+      gameState.animToken = null;
+      updateGameHUD();
+      await wait(320);
+    }
+
+    // Step-by-step hop animation
+    async function animateStepByStep(player, startSq, endSq) {
+      const size = boardCanvas.width;
+      const cell = size / 10;
+      for (let sq = startSq + 1; sq <= endSq; sq++) {
+        const fromPt = squareCenter(sq - 1, size);
+        const toPt = squareCenter(sq, size);
+        SoundFX.step(sq);
+        const frames = 9;
+        for (let f = 1; f <= frames; f++) {
+          const t = f / frames;
+          const arc = Math.sin(t * Math.PI) * cell * 0.28;
+          gameState.animToken = {
+            playerId: player.id,
+            x: fromPt.x + (toPt.x - fromPt.x) * t,
+            y: fromPt.y + (toPt.y - fromPt.y) * t - arc,
+            scale: 1.08,
+            mode: 'hop'
+          };
+          await wait(24);
+        }
+        player.pos = sq;
+      }
+      gameState.animToken = null;
+    }
+
+    // Animated Ladder Climb rung-by-rung
+    async function animateLadderClimb(player, ladder) {
+      const size = boardCanvas.width;
+      const fromPt = squareCenter(ladder.from, size);
+      const toPt = squareCenter(ladder.to, size);
+      setBanner(`🪜 නියමයි! ${player.name} ඉනිමඟ දිගේ ${ladder.from} → ${ladder.to} ට නගිනවා!`);
+      addLog(`🪜 ${player.name} ඉනිමඟෙන් ${ladder.from} සිට ${ladder.to} දක්වා නැග්ගා!`);
+      showToast(`🪜 ඉනිමඟ! ${ladder.from} → ${ladder.to}`, 'emerald');
+
+      const steps = 22;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const wiggle = Math.sin(t * Math.PI * 10) * 6;
+        if (i % 4 === 0) SoundFX.ladderStep(i / 4);
+        gameState.animToken = {
+          playerId: player.id,
+          x: fromPt.x + (toPt.x - fromPt.x) * t + wiggle,
+          y: fromPt.y + (toPt.y - fromPt.y) * t,
+          scale: 1.12,
+          mode: 'climb'
+        };
+        if (i % 5 === 0) {
+          spawnBurst(gameState.animToken.x, gameState.animToken.y, ['#fde047', '#34d399', '#ffffff'], 4);
+        }
+        await wait(32);
+      }
+      player.pos = ladder.to;
+      gameState.animToken = null;
+      spawnBurst(toPt.x, toPt.y, ['#34d399', '#facc15', '#38bdf8'], 16);
+      updateGameHUD();
+    }
+
+    // Animated Snake Swallow -> Travel Bulge -> Egg Plop + Funny Reactions from Other Players!
+    async function animateSnakeSwallow(player, snake, snakeIdx) {
+      const size = boardCanvas.width;
+      const headPt = squareCenter(snake.from, size);
+      const tailPt = squareCenter(snake.to, size);
+      const colorObj = PLAYER_COLORS.find(c => c.id === player.colorId) || PLAYER_COLORS[0];
+
+      setBanner(`🐍 අයියෝ! සර්පයා ${player.name} ව ගිල දැම්මා! (${snake.from} → ${snake.to})`);
+      addLog(`🐍 සර්පයා ${player.name} ව ගිල දමා ${snake.to} කොටුවෙන් බිත්තරයක් ලෙස පිට කළා!`);
+      showToast(`🐍 ගිල දැම්මා! ${snake.from} → ${snake.to} 🥚`, 'rose');
+
+      // Phase 1: Snake opens mouth & swallows character!
+      SoundFX.swallowGulp();
+      gameState.activeSnakeAnim = { snakeIdx, phase: 'bite', progress: 0, playerColor: colorObj.hex };
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10;
+        gameState.animToken = {
+          playerId: player.id,
+          x: headPt.x,
+          y: headPt.y,
+          scale: Math.max(0.05, 1 - t * 0.95),
+          mode: 'swallow'
+        };
+        await wait(32);
+      }
+      gameState.animToken = { playerId: player.id, x: headPt.x, y: headPt.y, scale: 0, mode: 'swallow' };
+
+      // Trigger Funny Reactions from ALL OTHER players!
+      triggerFunnyReactions(player.id);
+
+      // Phase 2: Bulge travels down the snake's curvy spine!
+      gameState.activeSnakeAnim = { snakeIdx, phase: 'bulge', progress: 0, playerColor: colorObj.hex };
+      for (let i = 0; i <= 26; i++) {
+        gameState.activeSnakeAnim.progress = i / 26;
+        await wait(34);
+      }
+
+      // Phase 3: Pop out as an Egg at the tail!
+      SoundFX.eggPlop();
+      gameState.activeSnakeAnim = null;
+      player.pos = snake.to;
+      player.isEgg = true;
+      gameState.animToken = null;
+      spawnBurst(tailPt.x, tailPt.y, ['#fffbeb', colorObj.hex, '#facc15'], 18);
+      updateGameHUD();
+      await wait(450);
+    }
+
+    function triggerFunnyReactions(swallowedPlayerId) {
+      SoundFX.laugh();
+      const now = performance.now();
+      gameState.players.forEach((p, idx) => {
+        if (p.id === swallowedPlayerId) return;
+        const msg = FUNNY_SWALLOW_REACTIONS[(idx + Math.floor(Math.random() * FUNNY_SWALLOW_REACTIONS.length)) % FUNNY_SWALLOW_REACTIONS.length];
+        p.lastReaction = msg;
+        gameState.floatingBubbles.push({
+          playerId: p.id,
+          text: msg,
+          createdAt: now,
+          duration: 3400
+        });
+      });
+      updateGameHUD();
+      setTimeout(() => {
+        gameState.players.forEach(p => { p.lastReaction = ''; });
+        updateGameHUD();
+      }, 3400);
+    }
+
+    async function handleVictory(winner) {
+      gameState.winner = winner;
+      gameState.cheeringMode = true;
+      SoundFX.win();
+      setBanner(`🏆 ජය වේවා! ${winner.name} 100 වන කොටුවට පැමිණ ජයග්‍රහණය කළා!`);
+      addLog(`🏆 ${winner.name} නයි පෙත තරඟය ජයගත්තා!`);
+
+      // Pop cheering bubbles on the board for all other players
+      const now = performance.now();
+      gameState.players.forEach((p, idx) => {
+        if (p.id === winner.id) return;
+        const cheer = VICTORY_CHEERS[idx % VICTORY_CHEERS.length];
+        gameState.floatingBubbles.push({
+          playerId: p.id,
+          text: cheer,
+          createdAt: now,
+          duration: 6000
+        });
+      });
+
+      if (typeof confetti === 'function') {
+        confetti({ particleCount: 110, spread: 80, origin: { y: 0.6 } });
+        setTimeout(() => confetti({ particleCount: 70, spread: 100, origin: { y: 0.45 } }), 500);
+      }
+
+      // Populate Victory Modal with cheering crowd
+      const winnerChar = CHARACTERS.find(c => c.id === winner.charId) || CHARACTERS[0];
+      document.getElementById('victoryTitle').textContent = `${winnerChar.emoji} ${winner.name} ජයගත්තා!`;
+      document.getElementById('victorySub').textContent = '100 වන කොටුවට නිවැරදිව පැමිණි සුපිරි ජයග්‍රාහකයා!';
+
+      const crowd = document.getElementById('cheeringCrowd');
+      crowd.innerHTML = '';
+      gameState.players.filter(p => p.id !== winner.id).forEach((p, idx) => {
+        const cObj = CHARACTERS.find(c => c.id === p.charId) || CHARACTERS[0];
+        const colObj = PLAYER_COLORS.find(c => c.id === p.colorId) || PLAYER_COLORS[0];
+        const cheerText = VICTORY_CHEERS[idx % VICTORY_CHEERS.length];
+        const card = document.createElement('div');
+        card.className = 'flex flex-col items-center gap-1 bg-slate-800/90 px-3 py-2 rounded-xl border border-white/10';
+        card.innerHTML = `
+          <div class="w-10 h-10 rounded-full flex items-center justify-center text-xl border-2 border-white animate-bounce" style="background:${colObj.hex}">
+            ${cObj.emoji}
+          </div>
+          <span class="text-xs font-bold text-white">${escapeHtml(p.name)}</span>
+          <span class="text-[11px] text-amber-300 font-semibold">${cheerText}</span>
+        `;
+        crowd.appendChild(card);
+      });
+
+      updateGameHUD();
+      await wait(900);
+      document.getElementById('victoryModal').classList.remove('hidden');
+    }
+
+    // Main Roll Turn Logic
+    async function executeTurn(forcedRoll = null, fromSync = false) {
+      if (gameState.busy || gameState.winner || !gameState.active) return;
+      const player = gameState.players[gameState.turnIndex];
+      if (!player) return;
+
+      gameState.busy = true;
+      updateGameHUD();
+
+      // If player is currently an Egg, hatch back to character first!
+      if (player.isEgg) {
+        await animateEggHatch(player);
+      }
+
+      // Roll 6-sided dice animation
+      const cube = document.getElementById('diceCube');
+      cube.classList.add('rolling');
+      const finalRoll = forcedRoll !== null ? forcedRoll : (Math.floor(Math.random() * 6) + 1);
+
+      if (!fromSync && roomChannel) {
+        roomChannel.postMessage({ type: 'ROLL', roomCode, turnIndex: gameState.turnIndex, roll: finalRoll });
+      }
+
+      for (let i = 0; i < 8; i++) {
+        renderDiceFace((i % 6) + 1, player.diceId);
+        SoundFX.diceTick();
+        await wait(65);
+      }
+      cube.classList.remove('rolling');
+      gameState.diceValue = finalRoll;
+      renderDiceFace(finalRoll, player.diceId);
+
+      setBanner(`🎲 ${player.name} ට අංක ${finalRoll} ලැබුණා!`);
+      addLog(`🎲 ${player.name} දාදු කැටයෙන් ${finalRoll} දැම්මා.`);
+
+      const target = player.pos + finalRoll;
+      if (target > 100) {
+        setBanner(`😅 ${player.name} ට 100 ට හරියටම එන්න අංක ${100 - player.pos} ක් අවශ්‍යයි!`);
+        addLog(`⛔ ${player.name} (${player.pos} + ${finalRoll} > 100) — එම කොටුවේම රැඳේ.`);
+        showToast(`100 ට හරියටම එන්න ${100 - player.pos} ඕනේ!`, 'sky');
+        await wait(600);
+      } else {
+        await animateStepByStep(player, player.pos, target);
+        updateGameHUD();
+
+        // Check Ladder
+        const ladder = LADDERS.find(l => l.from === player.pos);
+        if (ladder) {
+          await wait(180);
+          await animateLadderClimb(player, ladder);
+        } else {
+          // Check Snake
+          const snakeIdx = SNAKES.findIndex(s => s.from === player.pos);
+          if (snakeIdx !== -1) {
+            await wait(180);
+            await animateSnakeSwallow(player, SNAKES[snakeIdx], snakeIdx);
+          }
+        }
+
+        // Check Victory (exact 100)
+        if (player.pos === 100) {
+          gameState.busy = false;
+          await handleVictory(player);
+          return;
+        }
+      }
+
+      // Extra turn on 6 (if not swallowed into egg)
+      if (finalRoll === 6 && !player.isEgg) {
+        showToast(`🌟 6! ${player.name} ට අමතර වාරයක්!`, 'amber');
+        setBanner(`🌟 ${player.name} ට 6 ලැබුණු නිසා අමතර වාරයක්!`);
+      } else {
+        gameState.turnIndex = (gameState.turnIndex + 1) % gameState.players.length;
+      }
+
+      gameState.busy = false;
+      updateGameHUD();
+      scheduleBotIfNeeded();
+    }
+
+    function scheduleBotIfNeeded() {
+      if (botTimer) { clearTimeout(botTimer); botTimer = null; }
+      if (!gameState.active || gameState.winner) return;
+      const current = gameState.players[gameState.turnIndex];
+      if (current && current.isBot) {
+        botTimer = setTimeout(() => {
+          executeTurn();
+        }, 850);
+      }
+    }
+
+    // =========================================================================
+    // 8. LOBBY UI & PLAYER CUSTOMIZATION (Name -> Character -> Color -> Dice)
+    // =========================================================================
+    function renderLobbySlots() {
+      const grid = document.getElementById('playerSlotsGrid');
+      grid.innerHTML = '';
+
+      lobbySlots.forEach((slot, idx) => {
+        const isFirst = idx === 0;
+        const card = document.createElement('div');
+        const colObj = PLAYER_COLORS.find(c => c.id === slot.colorId) || PLAYER_COLORS[0];
+        const charObj = CHARACTERS.find(c => c.id === slot.charId) || CHARACTERS[0];
+
+        card.className = `glass rounded-2xl p-4 border transition ${slot.type === 'empty' ? 'opacity-70 border-white/10' : 'border-white/20 shadow-lg'}`;
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2">
+              <div class="w-9 h-9 rounded-full flex items-center justify-center text-lg border-2 border-white shadow" style="background:${slot.type === 'empty' ? '#334155' : colObj.hex}">
+                ${slot.type === 'empty' ? '➕' : charObj.emoji}
+              </div>
+              <span class="font-bold text-sm text-white">ක්‍රීඩක කොටුව ${idx + 1}</span>
+            </div>
+            <div class="flex items-center gap-1 bg-slate-900/70 p-1 rounded-lg border border-white/10">
+              <button type="button" data-slot="${idx}" data-settype="human" class="slot-type-btn px-2 py-1 rounded text-xs font-bold transition ${slot.type === 'human' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}">👤 මනුෂ්‍ය</button>
+              ${!isFirst ? `
+                <button type="button" data-slot="${idx}" data-settype="bot" class="slot-type-btn px-2 py-1 rounded text-xs font-bold transition ${slot.type === 'bot' ? 'bg-indigo-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'}">🤖 Bot</button>
+                <button type="button" data-slot="${idx}" data-settype="empty" class="slot-type-btn px-2 py-1 rounded text-xs font-bold transition ${slot.type === 'empty' ? 'bg-slate-600 text-white' : 'text-slate-400 hover:bg-white/10'}">හිස්</button>
+              ` : ''}
+            </div>
+          </div>
+
+          ${slot.type === 'empty' ? `
+            <div class="py-6 text-center text-xs text-slate-400">
+              මෙම කොටුව හිස්ව ඇත. ක්‍රීඩකයෙක් හෝ Bot කෙනෙක් එක් කරන්න.
+            </div>
+          ` : `
+            <div class="space-y-3">
+              <!-- Step 1: Player Name -->
+              <div>
+                <label class="block text-[11px] font-bold text-slate-300 mb-1">1. ක්‍රීඩකයාගේ නම</label>
+                <input type="text" maxlength="16" value="${escapeHtml(slot.name)}" data-slot="${idx}" class="slot-name-input w-full px-3 py-1.5 rounded-lg bg-slate-900/80 border border-white/15 text-sm text-white focus:outline-none focus:border-amber-400" placeholder="නම ඇතුළත් කරන්න..." />
+              </div>
+
+              <!-- Step 2: Funny Character Picker -->
+              <div>
+                <label class="block text-[11px] font-bold text-slate-300 mb-1">2. සජීවී චරිතය (Character)</label>
+                <div class="grid grid-cols-6 gap-1.5">
+                  ${CHARACTERS.map(ch => `
+                    <button type="button" data-slot="${idx}" data-char="${ch.id}" title="${ch.name}" class="slot-char-btn py-1.5 rounded-lg text-lg flex items-center justify-center border transition ${slot.charId === ch.id ? 'bg-amber-400/25 border-amber-400 scale-105' : 'bg-slate-900/60 border-white/10 hover:bg-white/10'}">
+                      ${ch.emoji}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <!-- Step 3 & 4: Color + 6-sided Dice Style -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-300 mb-1">3. වර්ණය (Color)</label>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${PLAYER_COLORS.map(col => `
+                      <button type="button" data-slot="${idx}" data-color="${col.id}" title="${col.name}" class="slot-color-btn w-7 h-7 rounded-full border-2 transition ${slot.colorId === col.id ? 'border-white scale-110 ring-2 ring-amber-300' : 'border-transparent opacity-80 hover:opacity-100'}" style="background:${col.hex}"></button>
+                    `).join('')}
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-300 mb-1">4. පැති 6 දාදු කැටය</label>
+                  <select data-slot="${idx}" class="slot-dice-select w-full px-2.5 py-1.5 rounded-lg bg-slate-900/85 border border-white/15 text-xs text-white focus:outline-none focus:border-amber-400">
+                    ${DICE_THEMES.map(dt => `<option value="${dt.id}" ${slot.diceId === dt.id ? 'selected' : ''}>🎲 ${dt.name}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+            </div>
+          `}
+        `;
+        grid.appendChild(card);
+      });
+
+      // Attach listeners for dynamically rendered controls
+      grid.querySelectorAll('.slot-type-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const sIdx = Number(btn.dataset.slot);
+          const newType = btn.dataset.settype;
+          lobbySlots[sIdx].type = newType;
+          if (newType === 'bot' && !lobbySlots[sIdx].name) {
+            lobbySlots[sIdx].name = BOT_NAMES[sIdx % BOT_NAMES.length];
+          } else if (newType === 'human' && (!lobbySlots[sIdx].name || BOT_NAMES.includes(lobbySlots[sIdx].name))) {
+            lobbySlots[sIdx].name = `ක්‍රීඩකයා ${sIdx + 1}`;
+          }
+          renderLobbySlots();
+          broadcastLobbyState();
+        });
+      });
+
+      grid.querySelectorAll('.slot-name-input').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const sIdx = Number(inp.dataset.slot);
+          lobbySlots[sIdx].name = inp.value;
+          broadcastLobbyState();
+        });
+      });
+
+      grid.querySelectorAll('.slot-char-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const sIdx = Number(btn.dataset.slot);
+          lobbySlots[sIdx].charId = btn.dataset.char;
+          renderLobbySlots();
+          broadcastLobbyState();
+        });
+      });
+
+      grid.querySelectorAll('.slot-color-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const sIdx = Number(btn.dataset.slot);
+          lobbySlots[sIdx].colorId = btn.dataset.color;
+          renderLobbySlots();
+          broadcastLobbyState();
+        });
+      });
+
+      grid.querySelectorAll('.slot-dice-select').forEach(sel => {
+        sel.addEventListener('change', () => {
+          const sIdx = Number(sel.dataset.slot);
+          lobbySlots[sIdx].diceId = sel.value;
+          broadcastLobbyState();
+        });
+      });
+
+      const activeCount = lobbySlots.filter(s => s.type !== 'empty').length;
+      document.getElementById('readyCountText').textContent = `ක්‍රීඩකයන් ${activeCount} දෙනෙක් සූදානම්`;
+    }
+
+    // =========================================================================
+    // 9. ROOM CODE, LINK SHARING & MULTI-TAB SYNC
+    // =========================================================================
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let out = 'NAYI-';
+      for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      return out;
+    }
+
+    function connectRoomChannel(code) {
+      if (roomChannel) { try { roomChannel.close(); } catch (e) {} }
+      roomCode = code;
+      document.getElementById('roomBadge').classList.remove('hidden');
+      document.getElementById('roomBadge').classList.add('inline-flex');
+      document.getElementById('roomBadgeCode').textContent = code;
+      document.getElementById('roomSyncStatus').textContent = `තත්ත්වය: Room ${code} වෙත සම්බන්ධයි (සජීවී Sync සක්‍රියයි)`;
+
+      if (typeof BroadcastChannel !== 'undefined') {
+        roomChannel = new BroadcastChannel('nayi_petha_room_' + code);
+        roomChannel.onmessage = (ev) => {
+          const data = ev.data;
+          if (!data || data.roomCode !== roomCode) return;
+          if (data.type === 'LOBBY_SYNC' && !gameState.active) {
+            lobbySlots = data.slots;
+            renderLobbySlots();
+          } else if (data.type === 'START_GAME') {
+            startMatchFromConfig(data.players, true);
+          } else if (data.type === 'ROLL' && gameState.active) {
+            if (gameState.turnIndex === data.turnIndex && !gameState.busy) {
+              executeTurn(data.roll, true);
+            }
+          }
+        };
+      }
+    }
+
+    function broadcastLobbyState() {
+      if (roomChannel && roomCode) {
+        roomChannel.postMessage({ type: 'LOBBY_SYNC', roomCode, slots: lobbySlots });
+      }
+    }
+
+    function copyTextSafe(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(successMsg, 'emerald')).catch(() => fallbackCopy(text, successMsg));
+      } else {
+        fallbackCopy(text, successMsg);
+      }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast(successMsg, 'emerald'); } catch (e) {}
+      ta.remove();
+    }
+
+    // =========================================================================
+    // 10. MATCH LIFECYCLE
+    // =========================================================================
+    function startMatchFromConfig(playerConfigs, fromSync = false) {
+      if (botTimer) { clearTimeout(botTimer); botTimer = null; }
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+
+      gameState = {
+        active: true,
+        players: playerConfigs.map((cfg, idx) => ({
+          id: idx,
+          name: (cfg.name || '').trim() || (cfg.isBot ? BOT_NAMES[idx % BOT_NAMES.length] : `ක්‍රීඩකයා ${idx + 1}`),
+          isBot: !!cfg.isBot,
+          charId: cfg.charId,
+          colorId: cfg.colorId,
+          diceId: cfg.diceId,
+          pos: 0,
+          isEgg: false,
+          lastReaction: ''
+        })),
+        turnIndex: 0,
+        busy: false,
+        winner: null,
+        diceValue: 6,
+        animToken: null,
+        activeSnakeAnim: null,
+        floatingBubbles: [],
+        particles: [],
+        cheeringMode: false
+      };
+
+      if (!fromSync && roomChannel && roomCode) {
+        roomChannel.postMessage({ type: 'START_GAME', roomCode, players: playerConfigs });
+      }
+
+      document.getElementById('lobbyScreen').classList.add('hidden');
+      document.getElementById('gameScreen').classList.remove('hidden');
+      document.getElementById('btnBackLobby').classList.remove('hidden');
+      document.getElementById('victoryModal').classList.add('hidden');
+      document.getElementById('gameLog').innerHTML = '';
+
+      addLog(`🎮 නයි පෙත තරඟය ආරම්භ වුණා! (ක්‍රීඩකයන් ${gameState.players.length})`);
+      setBanner(`🎲 ${gameState.players[0].name} ගේ වාරය! දාදු කැටය දමන්න.`);
+
+      resizeBoardCanvas();
+      updateGameHUD();
+      rafId = requestAnimationFrame(renderFrame);
+      scheduleBotIfNeeded();
+    }
+
+    function startGameFromLobby() {
+      const active = lobbySlots
+        .filter(s => s.type !== 'empty')
+        .map(s => ({
+          name: s.name,
+          isBot: s.type === 'bot',
+          charId: s.charId,
+          colorId: s.colorId,
+          diceId: s.diceId
+        }));
+
+      // Auto-add a bot if fewer than 2 players!
+      if (active.length < 2) {
+        const usedChars = new Set(active.map(a => a.charId));
+        const usedColors = new Set(active.map(a => a.colorId));
+        const nextChar = CHARACTERS.find(c => !usedChars.has(c.id)) || CHARACTERS[1];
+        const nextColor = PLAYER_COLORS.find(c => !usedColors.has(c.id)) || PLAYER_COLORS[1];
+        active.push({
+          name: 'කපටි Bot',
+          isBot: true,
+          charId: nextChar.id,
+          colorId: nextColor.id,
+          diceId: 'ocean'
+        });
+        showToast('🤖 ප්‍රතිවාදී Bot ක්‍රීඩකයෙක් ස්වයංක්‍රීයව එකතු වුණා!', 'sky');
+      }
+
+      startMatchFromConfig(active);
+    }
+
+    function returnToLobby() {
+      if (botTimer) { clearTimeout(botTimer); botTimer = null; }
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      gameState.active = false;
+      document.getElementById('gameScreen').classList.add('hidden');
+      document.getElementById('victoryModal').classList.add('hidden');
+      document.getElementById('btnBackLobby').classList.add('hidden');
+      document.getElementById('lobbyScreen').classList.remove('hidden');
+      renderLobbySlots();
+    }
+
+    // =========================================================================
+    // 11. EVENT LISTENERS & INITIALIZATION
+    // =========================================================================
+    function setMode(mode) {
+      gameMode = mode;
+      const soloBtn = document.getElementById('modeSoloBtn');
+      const multiBtn = document.getElementById('modeMultiBtn');
+      const roomPanel = document.getElementById('roomPanel');
+
+      if (mode === 'solo') {
+        soloBtn.className = 'px-4 py-2.5 rounded-xl font-bold text-sm transition bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow-lg';
+        multiBtn.className = 'px-4 py-2.5 rounded-xl font-bold text-sm transition bg-white/10 hover:bg-white/20 text-white border border-white/15';
+        roomPanel.classList.add('hidden');
+        lobbySlots[0].type = 'human';
+        lobbySlots[1].type = 'bot';
+        lobbySlots[1].name = lobbySlots[1].name || 'කපටි Bot';
+        lobbySlots[2].type = 'empty';
+        lobbySlots[3].type = 'empty';
+      } else {
+        multiBtn.className = 'px-4 py-2.5 rounded-xl font-bold text-sm transition bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 shadow-lg';
+        soloBtn.className = 'px-4 py-2.5 rounded-xl font-bold text-sm transition bg-white/10 hover:bg-white/20 text-white border border-white/15';
+        roomPanel.classList.remove('hidden');
+        if (lobbySlots[1].type === 'bot') {
+          lobbySlots[1].type = 'human';
+          lobbySlots[1].name = 'ක්‍රීඩකයා 2';
+        }
+      }
+      renderLobbySlots();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      // Mode switching
+      document.getElementById('modeSoloBtn').addEventListener('click', () => setMode('solo'));
+      document.getElementById('modeMultiBtn').addEventListener('click', () => setMode('multi'));
+
+      // Room Creation
+      document.getElementById('btnCreateRoom').addEventListener('click', () => {
+        const code = generateRoomCode();
+        connectRoomChannel(code);
+        document.getElementById('displayRoomCode').textContent = code;
+        document.getElementById('createdRoomBox').classList.remove('hidden');
+        try { window.location.hash = 'room=' + code; } catch (e) {}
+        showToast(`✅ Room ${code} නිර්මාණය වුණා!`, 'emerald');
+      });
+
+      document.getElementById('btnCopyCode').addEventListener('click', () => {
+        if (roomCode) copyTextSafe(roomCode, `📋 Room Code (${roomCode}) පිටපත් වුණා!`);
+      });
+
+      document.getElementById('btnCopyLink').addEventListener('click', () => {
+        if (roomCode) {
+          const link = `${window.location.href.split('#')[0]}#room=${roomCode}`;
+          copyTextSafe(link, '🔗 Room Link එක පිටපත් වුණා!');
+        }
+      });
+
+      // Join Room
+      document.getElementById('btnJoinRoom').addEventListener('click', () => {
+        const raw = document.getElementById('joinCodeInput').value.trim();
+        if (!raw) {
+          showToast('කරුණාකර Room Code හෝ Link එකක් ඇතුළත් කරන්න.', 'rose');
+          return;
+        }
+        const match = raw.match(/NAYI-[A-Z0-9]{4}/i);
+        const extracted = match ? match[0].toUpperCase() : raw.toUpperCase().slice(0, 12);
+        connectRoomChannel(extracted);
+        showToast(`🌐 Room ${extracted} වෙත සම්බන්ධ වුණා!`, 'emerald');
+      });
+
+      // Auto-fill empty slots with Bots
+      document.getElementById('btnAutoFillBots').addEventListener('click', () => {
+        const usedChars = new Set(lobbySlots.filter(s => s.type !== 'empty').map(s => s.charId));
+        const usedColors = new Set(lobbySlots.filter(s => s.type !== 'empty').map(s => s.colorId));
+        lobbySlots.forEach((s, idx) => {
+          if (s.type === 'empty') {
+            s.type = 'bot';
+            s.name = BOT_NAMES[idx % BOT_NAMES.length];
+            const availChar = CHARACTERS.find(c => !usedChars.has(c.id)) || CHARACTERS[idx % CHARACTERS.length];
+            const availCol = PLAYER_COLORS.find(c => !usedColors.has(c.id)) || PLAYER_COLORS[idx % PLAYER_COLORS.length];
+            s.charId = availChar.id;
+            s.colorId = availCol.id;
+            usedChars.add(s.charId);
+            usedColors.add(s.colorId);
+          }
+        });
+        renderLobbySlots();
+        broadcastLobbyState();
+        showToast('🤖 හිස් කොටු Bot ක්‍රීඩකයන්ගෙන් පිරවුණා!', 'sky');
+      });
+
+      // Start & Restart controls
+      document.getElementById('btnStartGame').addEventListener('click', startGameFromLobby);
+      document.getElementById('btnRollDice').addEventListener('click', () => executeTurn());
+      document.getElementById('btnBackLobby').addEventListener('click', returnToLobby);
+      document.getElementById('btnVictoryLobby').addEventListener('click', returnToLobby);
+      document.getElementById('btnPlayAgain').addEventListener('click', () => {
+        const cfgs = gameState.players.map(p => ({
+          name: p.name, isBot: p.isBot, charId: p.charId, colorId: p.colorId, diceId: p.diceId
+        }));
+        startMatchFromConfig(cfgs);
+      });
+      document.getElementById('btnRestartMatch').addEventListener('click', () => {
+        const cfgs = gameState.players.map(p => ({
+          name: p.name, isBot: p.isBot, charId: p.charId, colorId: p.colorId, diceId: p.diceId
+        }));
+        startMatchFromConfig(cfgs);
+      });
+
+      // Sound Toggle
+      document.getElementById('btnSound').addEventListener('click', () => {
+        const isMuted = SoundFX.toggle();
+        document.getElementById('soundIcon').textContent = isMuted ? '🔇' : '🔊';
+      });
+
+      // Rules Modal
+      document.getElementById('btnRules').addEventListener('click', () => {
+        document.getElementById('rulesModal').classList.remove('hidden');
+      });
+      document.getElementById('btnCloseRules').addEventListener('click', () => {
+        document.getElementById('rulesModal').classList.add('hidden');
+      });
+      document.getElementById('rulesModal').addEventListener('click', (e) => {
+        if (e.target.id === 'rulesModal') document.getElementById('rulesModal').classList.add('hidden');
+      });
+
+      // Keyboard Spacebar to roll dice
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' && gameState.active && !gameState.busy && !gameState.winner) {
+          const current = gameState.players[gameState.turnIndex];
+          if (current && !current.isBot) {
+            e.preventDefault();
+            executeTurn();
+          }
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        if (gameState.active) resizeBoardCanvas();
+      });
+
+      // Auto-detect Room Hash from Invite Link (#room=NAYI-XXXX)
+      if (window.location.hash && window.location.hash.includes('room=')) {
+        const code = window.location.hash.split('room=')[1].split('&')[0].trim().toUpperCase();
+        if (code) {
+          setMode('multi');
+          connectRoomChannel(code);
+          document.getElementById('joinCodeInput').value = code;
+          showToast(`🔗 Link මගින් Room ${code} වෙත සම්බන්ධ වුණා!`, 'emerald');
+        }
+      } else {
+        renderLobbySlots();
+      }
+    });
+  </script>
+</body>
+</html>
